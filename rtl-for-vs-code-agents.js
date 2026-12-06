@@ -44,6 +44,7 @@
             'ul.text-size-chat',
             // Claude Code (new version - using partial class matching for dynamic hashes)
             '[class*="message_"][class*="userMessageContainer_"]', // User message outer wrapper (has both classes)
+            '[class*="userMessage_"]', // The user's own message box (text sat left-aligned when only the wrapper above was matched)
             '[class*="timelineMessage_"]', // Agent/timeline messages container
             '[class*="root_"]', // Agent message content root (contains p, ul, ol, etc.)
             // Gemini CLI
@@ -267,11 +268,13 @@
 
         // Apply to lists
         element.querySelectorAll('ul, ol').forEach(el => {
-            if (containsRTL(el.textContent)) {
+            const insideRtlList = !!(el.parentElement && el.parentElement.closest('[data-rtl-list="true"]'));
+            if (containsRTL(el.textContent) || insideRtlList) {
                 el.style.direction = 'rtl';
                 el.style.textAlign = 'right';
                 el.style.paddingRight = '20px';
                 el.style.paddingLeft = '0';
+                el.setAttribute('data-rtl-list', 'true');
             }
         });
 
@@ -424,6 +427,40 @@
                 unicode-bidi: embed !important;
                 direction: ltr !important;
                 text-align: left !important;
+            }
+
+            /* Hebrew lists: give ol/ul/li an explicit direction.
+               Under "unicode-bidi: plaintext" a list item with no text of its own (it only holds a
+               paragraph and a nested list) falls back to LTR, so its marker stayed on the left while
+               its text was on the right, and nested bullets came out empty. */
+            [data-rtl-list="true"],
+            [data-rtl-list="true"] li {
+                direction: rtl !important;
+                unicode-bidi: isolate !important;
+                text-align: right !important;
+            }
+            [data-rtl-list="true"] {
+                padding-right: 1.6em !important;
+                padding-left: 0 !important;
+                margin-right: 0 !important;
+                list-style-position: outside !important;
+            }
+            [data-rtl-list="true"] li {
+                list-style-position: outside !important;
+                display: list-item !important;
+            }
+
+            /* Hebrew tables: first column on the right, text aligned right */
+            [data-rtl-table="true"] {
+                direction: rtl !important;
+                unicode-bidi: isolate !important;
+                /* a table narrower than its container sits at the right edge, next to the text */
+                margin-left: auto !important;
+                margin-right: 0 !important;
+            }
+            [data-rtl-table="true"] th,
+            [data-rtl-table="true"] td {
+                text-align: right !important;
             }
 
             /* Codex composer */
@@ -1820,12 +1857,22 @@
                 return;
             }
 
-            if (containsRTL(el.textContent)) {
+            // A list nested inside a Hebrew list follows it, even if its own items are English
+            const insideRtlList = !!(el.parentElement && el.parentElement.closest('[data-rtl-list="true"]'));
+            if (containsRTL(el.textContent) || insideRtlList) {
                 el.style.direction = 'rtl';
                 el.style.textAlign = 'right';
                 el.style.paddingRight = '20px';
                 el.style.paddingLeft = '0';
                 el.setAttribute('data-rtl-applied', 'true');
+                el.setAttribute('data-rtl-list', 'true');
+            }
+        });
+
+        // Tables with Hebrew: reverse the column order (first column on the right)
+        element.querySelectorAll('table').forEach(t => {
+            if (containsRTL(t.textContent)) {
+                t.setAttribute('data-rtl-table', 'true');
             }
         });
     }
